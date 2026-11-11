@@ -1,0 +1,15 @@
+name: cnv_snakemake
+channels:
+  - bioconda
+  - conda-forge
+  - nodefaults
+dependencies:
+  - cnvnator
+  - bedtools
+  - bcftools
+  - delly>=2
+  - python
+  - pip
+  - pip:
+    - snakemake
+    - snakemake-executor-plugin-slurm

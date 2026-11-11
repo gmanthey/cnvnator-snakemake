@@ -1,0 +1,6 @@
+individual_file: "resources/individuals.txt"
+bam_dir: 
+  - /path/to/bam/files
+reference_fasta: "/path/to/reference/fasta"
+chromosome_file: "resources/chromosomes.txt"
+bin_size: 100

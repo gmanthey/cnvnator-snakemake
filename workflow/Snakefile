@@ -1,0 +1,103 @@
+configfile: "config.yaml"
+
+def get_individuals(include_outgroup = False):
+    individuals = list()
+    with open(config["individual_file"], 'r') as f:
+        for line in f:
+            line = line.strip()
+            if line == '':
+                continue
+            individuals.append(line)
+
+    return individuals
+
+def get_bam_file(wildcards):
+    individual = wildcards.individual
+    bam_dirs = config.get("bam_dir", [])
+    bam_dirs = bam_dirs if isinstance(bam_dirs, list)  else [bam_dirs]
+    for bam_dir in bam_dirs:
+        if os.path.exists(f"{bam_dir}/{individual}.bam"):
+            bam_prefix = f"{bam_dir}/{individual}"
+            break
+
+    bam_file = bam_prefix + ".bam"
+
+    return bam_file
+
+def get_chromosomes():
+    chromosomes = []
+    with open(config["chromosome_file"], 'r') as f:
+        for line in f:
+            line = line.strip().split()
+            chromosomes.append(line[0])
+
+    return chromosomes
+
+rule all:
+    input:
+        expand("results/cnv_genotypes/{individual}.cnv_genotypes", individual=get_individuals())
+
+
+rule prepare_chromosomes:
+    input:
+        config["reference_fasta"],
+        config["reference_fasta"] + ".fai"
+    output:
+        "results/reference/{chromosome}.fa"
+    shell:
+        """bedtools getfasta -fi {input[0]} -bed <(echo -e "{wildcards.chromosome}\t0\t$(awk '$1 == "{wildcards.chromosome}"' {input[1]} | cut -f2 )") -fo {output}"""
+
+rule make_root:
+    input:
+        get_bam_file,
+        expand("results/reference/{chromosome}.fa", chromosome=get_chromosomes())
+    output:
+        "results/root/{individual}.root"
+    shell:
+        """cnvnator -root {output} -tree {input[0]}"""
+
+rule partition_root:
+    input:
+        "results/root/{individual}.root"
+    output:
+        "results/root_partitioned/{individual}_{bin_size}.root"
+    params:
+        reference_dir = "results/reference",
+    shell:
+        """cnvnator -root {input} -his {wildcards.bin_size} -d {params.reference_dir}
+        cnvnator -root {input} -stat {wildcards.bin_size}
+        cnvnator -root {input} -partition {wildcards.bin_size} -ngc
+        touch {output}"""
+
+rule call_cnv:
+    input:
+        "results/root/{individual}.root",
+        expand("results/root_partitioned/{{individual}}_{bin_size}.root", bin_size=config["bin_size"])
+    output:
+        "results/cnv_calls/{individual}.cnv_calls"
+    params:
+        bin_size = config["bin_size"]
+    shell:
+        """cnvnator -root {input[0]} -call {params.bin_size} -ngc > {output}"""
+
+rule combine_cnvs:
+    input:
+        expand("results/cnv_calls/{individual}.cnv_calls", individual=get_individuals())
+    output:
+        "results/cnv_sites.tsv"
+    params:
+        chromosomes=get_chromosomes()
+    script:
+        "scripts/combine_cnvs.py"
+
+rule genotype_cnvs:
+    input:
+        "results/cnv_sites.tsv",
+        "results/root/{individual}.root",
+        "results/root_partitioned/{individual}_1000.root"
+    output:
+        "results/cnv_genotypes/{individual}.cnv_genotypes"
+    params:
+        bin_size = config["bin_size"]
+    shell:
+        """cat {input[0]} <(echo "exit") | cnvnator -root {input[1]} -genotype {params.bin_size} > {output}"""
