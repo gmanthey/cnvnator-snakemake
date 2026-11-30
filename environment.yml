@@ -13,3 +13,4 @@ dependencies:
   - pip:
     - snakemake
     - snakemake-executor-plugin-slurm
+    - snakemake-executor-plugin-slurm-jobstep<0.6.1
