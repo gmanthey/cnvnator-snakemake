@@ -1,0 +1,8 @@
+executor: slurm
+jobs: 200
+cores: 100
+slurm-keep-successful-logs: true
+default-resources: 
+  slurm_partition: rosa.p 
+  mem_mb: 6000
+  runtime: "2d"
